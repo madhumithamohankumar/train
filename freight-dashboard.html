@@ -1,0 +1,1213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>RailFreight AI — Smart Monitoring</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@300;400;600;700;900&family=Barlow:wght@300;400;500&display=swap" rel="stylesheet"/>
+<style>
+  /* ─── TOKENS ─────────────────────────────────────── */
+  :root {
+    --bg:        #080c10;
+    --bg2:       #0d1520;
+    --bg3:       #111c2e;
+    --border:    #1e3450;
+    --accent:    #00d4ff;
+    --accent2:   #ff6b35;
+    --green:     #00ff88;
+    --yellow:    #ffd700;
+    --red:       #ff3c5a;
+    --text:      #c8ddf0;
+    --muted:     #4a6480;
+    --mono:      'Share Tech Mono', monospace;
+    --head:      'Barlow Condensed', sans-serif;
+    --body:      'Barlow', sans-serif;
+  }
+
+  /* ─── RESET ──────────────────────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { font-size: 15px; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--body);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ─── SCANLINE OVERLAY ───────────────────────────── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.07) 2px,
+      rgba(0,0,0,0.07) 4px
+    );
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  /* ─── TOP BAR ────────────────────────────────────── */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 28px;
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .topbar-logo {
+    display: flex; align-items: center; gap: 12px;
+  }
+  .logo-icon {
+    width: 36px; height: 36px;
+    background: linear-gradient(135deg, var(--accent), #0077aa);
+    clip-path: polygon(0 20%, 40% 0, 100% 20%, 100% 80%, 60% 100%, 0 80%);
+    flex-shrink: 0;
+    animation: pulse-hex 3s ease-in-out infinite;
+  }
+  @keyframes pulse-hex {
+    0%,100% { opacity:1; } 50% { opacity:.6; }
+  }
+  .logo-text {
+    font-family: var(--head);
+    font-weight: 900;
+    font-size: 1.5rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #fff;
+  }
+  .logo-text span { color: var(--accent); }
+  .topbar-status {
+    display: flex; align-items: center; gap: 20px;
+  }
+  .status-pill {
+    display: flex; align-items: center; gap: 7px;
+    font-family: var(--mono); font-size: .78rem;
+    color: var(--muted);
+  }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--muted);
+  }
+  .dot.live { background: var(--green); box-shadow: 0 0 8px var(--green); animation: blink 1.4s ease-in-out infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+  .topbar-time {
+    font-family: var(--mono); font-size: .85rem;
+    color: var(--accent); letter-spacing: .05em;
+  }
+
+  /* ─── GRID LAYOUT ────────────────────────────────── */
+  .main {
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    grid-template-rows: auto 1fr;
+    gap: 0;
+    min-height: calc(100vh - 65px);
+  }
+
+  /* ─── SIDEBAR ────────────────────────────────────── */
+  .sidebar {
+    grid-row: 1 / -1;
+    background: var(--bg2);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .sidebar-section {
+    padding: 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .section-label {
+    font-family: var(--head);
+    font-size: .72rem;
+    font-weight: 600;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 14px;
+  }
+
+  /* Train status card */
+  .train-card {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 16px;
+    position: relative;
+    overflow: hidden;
+  }
+  .train-card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, var(--accent), transparent);
+  }
+  .train-id {
+    font-family: var(--mono);
+    font-size: .75rem;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  .train-status-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px;
+    border-radius: 2px;
+    font-family: var(--head);
+    font-weight: 700;
+    font-size: .9rem;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    transition: all .4s ease;
+  }
+  .train-status-badge.loaded {
+    background: rgba(0,255,136,.12);
+    color: var(--green);
+    border: 1px solid rgba(0,255,136,.3);
+  }
+  .train-status-badge.unloaded {
+    background: rgba(255,107,53,.12);
+    color: var(--accent2);
+    border: 1px solid rgba(255,107,53,.3);
+  }
+  .train-status-badge.idle {
+    background: rgba(74,100,128,.15);
+    color: var(--muted);
+    border: 1px solid var(--border);
+  }
+  .train-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .meta-item label {
+    display: block;
+    font-family: var(--mono); font-size: .68rem;
+    color: var(--muted); margin-bottom: 3px;
+  }
+  .meta-item span {
+    font-family: var(--mono); font-size: .82rem;
+    color: var(--text);
+  }
+
+  /* Track visualizer */
+  .track-viz {
+    padding: 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .track-line {
+    position: relative;
+    height: 40px;
+    display: flex; align-items: center;
+    margin: 10px 0 6px;
+  }
+  .track-rail {
+    position: absolute; left: 0; right: 0; height: 3px;
+    background: linear-gradient(90deg, var(--border), var(--accent), var(--border));
+    border-radius: 2px;
+  }
+  .track-sensor {
+    position: absolute;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    border: 2px solid var(--border);
+    background: var(--bg);
+    display: flex; align-items: center; justify-content: center;
+    transition: all .3s ease;
+    z-index: 2;
+  }
+  .track-sensor.triggered {
+    border-color: var(--green);
+    background: rgba(0,255,136,.2);
+    box-shadow: 0 0 12px var(--green);
+  }
+  .track-sensor.triggered-unload {
+    border-color: var(--accent2);
+    background: rgba(255,107,53,.2);
+    box-shadow: 0 0 12px var(--accent2);
+  }
+  .track-sensor::after {
+    content: '';
+    width: 5px; height: 5px; border-radius: 50%;
+    background: currentColor;
+  }
+  #sensor-load { left: 20%; color: var(--green); }
+  #sensor-unload { left: 75%; color: var(--accent2); }
+  .train-marker {
+    position: absolute;
+    width: 24px; height: 14px;
+    background: linear-gradient(90deg, var(--accent), #0099cc);
+    border-radius: 2px;
+    z-index: 3;
+    transition: left 1.5s cubic-bezier(.4,0,.2,1);
+    top: 50%; transform: translateY(-50%);
+  }
+  .train-marker::before {
+    content: '🚃';
+    position: absolute; top: -18px; left: 0;
+    font-size: 14px;
+  }
+  .sensor-labels {
+    display: flex; justify-content: space-between;
+    font-family: var(--mono); font-size: .65rem; color: var(--muted);
+    padding: 0 12px;
+  }
+
+  /* Events feed */
+  .events-feed {
+    flex: 1; overflow-y: auto;
+    padding: 0;
+  }
+  .events-feed::-webkit-scrollbar { width: 4px; }
+  .events-feed::-webkit-scrollbar-track { background: transparent; }
+  .events-feed::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .feed-header {
+    padding: 16px 20px 8px;
+    font-family: var(--head);
+    font-size: .72rem;
+    font-weight: 600;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    color: var(--muted);
+    position: sticky; top: 0;
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+  }
+  .event-item {
+    padding: 12px 20px;
+    border-bottom: 1px solid rgba(30,52,80,.5);
+    display: flex; gap: 12px;
+    animation: slide-in .4s ease;
+    transition: background .2s;
+  }
+  .event-item:hover { background: rgba(0,212,255,.03); }
+  @keyframes slide-in {
+    from { opacity: 0; transform: translateX(-12px); }
+    to   { opacity: 1; transform: none; }
+  }
+  .event-icon {
+    width: 28px; height: 28px; border-radius: 3px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; flex-shrink: 0; margin-top: 1px;
+  }
+  .event-icon.load   { background: rgba(0,255,136,.1); border: 1px solid rgba(0,255,136,.2); }
+  .event-icon.unload { background: rgba(255,107,53,.1); border: 1px solid rgba(255,107,53,.2); }
+  .event-icon.request{ background: rgba(0,212,255,.1);  border: 1px solid rgba(0,212,255,.2); }
+  .event-body { flex: 1; min-width: 0; }
+  .event-title {
+    font-family: var(--head); font-weight: 600;
+    font-size: .88rem; color: #fff; margin-bottom: 2px;
+  }
+  .event-detail {
+    font-family: var(--mono); font-size: .7rem;
+    color: var(--muted); line-height: 1.5;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .event-time {
+    font-family: var(--mono); font-size: .65rem;
+    color: var(--muted); flex-shrink: 0;
+  }
+
+  /* ─── MAIN CONTENT ───────────────────────────────── */
+  .content {
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Stats row */
+  .stats-row {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    border-bottom: 1px solid var(--border);
+  }
+  .stat-block {
+    padding: 18px 22px;
+    border-right: 1px solid var(--border);
+    position: relative; overflow: hidden;
+  }
+  .stat-block:last-child { border-right: none; }
+  .stat-block::after {
+    content: '';
+    position: absolute; bottom: 0; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, var(--accent), transparent);
+    opacity: 0;
+    transition: opacity .3s;
+  }
+  .stat-block:hover::after { opacity: 1; }
+  .stat-label {
+    font-family: var(--head); font-size: .72rem;
+    font-weight: 600; letter-spacing: .15em;
+    text-transform: uppercase; color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .stat-value {
+    font-family: var(--head); font-size: 2rem;
+    font-weight: 900; color: #fff;
+    line-height: 1;
+  }
+  .stat-value span { font-size: 1rem; color: var(--muted); font-weight: 400; }
+  .stat-delta {
+    font-family: var(--mono); font-size: .7rem;
+    color: var(--green); margin-top: 4px;
+  }
+
+  /* Map panel */
+  .map-panel {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    overflow: hidden;
+  }
+
+  /* Fake map */
+  .map-area {
+    position: relative;
+    background:
+      radial-gradient(ellipse at 30% 40%, rgba(0,212,255,.04) 0%, transparent 60%),
+      radial-gradient(ellipse at 70% 70%, rgba(255,107,53,.03) 0%, transparent 50%),
+      var(--bg);
+    overflow: hidden;
+    border-right: 1px solid var(--border);
+  }
+  .map-grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 50px 50px;
+    opacity: .35;
+  }
+  .map-title {
+    position: absolute; top: 16px; left: 20px;
+    font-family: var(--head); font-size: .72rem;
+    font-weight: 600; letter-spacing: .18em;
+    text-transform: uppercase; color: var(--muted);
+    z-index: 5;
+  }
+  .map-pin {
+    position: absolute;
+    display: flex; flex-direction: column; align-items: center;
+    cursor: default;
+    transition: transform .3s ease;
+    z-index: 4;
+  }
+  .map-pin:hover { transform: translateY(-4px) scale(1.05); }
+  .pin-dot {
+    width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid;
+    position: relative;
+  }
+  .pin-dot::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+    border: 1px solid;
+    opacity: .3;
+    animation: ripple 2s ease-out infinite;
+  }
+  @keyframes ripple {
+    0%  { transform: scale(.5); opacity: .6; }
+    100%{ transform: scale(2);  opacity: 0; }
+  }
+  .pin-label {
+    font-family: var(--mono); font-size: .65rem;
+    background: var(--bg2); border: 1px solid var(--border);
+    padding: 2px 6px; border-radius: 2px; margin-top: 5px;
+    white-space: nowrap; color: var(--text);
+  }
+  .pin-load  { color: var(--green);  }
+  .pin-load  .pin-dot { border-color: var(--green);  background: rgba(0,255,136,.15); box-shadow: 0 0 10px rgba(0,255,136,.3); }
+  .pin-load  .pin-dot::after { border-color: var(--green); }
+  .pin-unload{ color: var(--accent2); }
+  .pin-unload .pin-dot { border-color: var(--accent2); background: rgba(255,107,53,.15); box-shadow: 0 0 10px rgba(255,107,53,.3); }
+  .pin-unload .pin-dot::after { border-color: var(--accent2); }
+  .pin-request{ color: var(--accent); }
+  .pin-request .pin-dot { border-color: var(--accent); background: rgba(0,212,255,.12); box-shadow: 0 0 10px rgba(0,212,255,.25); }
+  .pin-request .pin-dot::after { border-color: var(--accent); }
+
+  /* Live Route Journey */
+  .map-svg {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 3;
+  }
+  .route-line {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 3; stroke-dasharray: 6 8;
+    animation: dash-flow 0.5s linear infinite;
+    opacity: 0.8;
+  }
+  @keyframes dash-flow {
+    from { stroke-dashoffset: 14; }
+    to { stroke-dashoffset: 0; }
+  }
+
+  .radius-circle {
+    position: absolute;
+    border-radius: 50%;
+
+    border: 1px dashed rgba(0,212,255,.2);
+    pointer-events: none;
+    animation: rotate-dash 20s linear infinite;
+  }
+  @keyframes rotate-dash { from{transform:translate(-50%,-50%) rotate(0deg)} to{transform:translate(-50%,-50%) rotate(360deg)} }
+
+  /* Right panel: requests */
+  .requests-panel {
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .panel-header {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .panel-header h2 {
+    font-family: var(--head);
+    font-size: 1.05rem; font-weight: 700;
+    letter-spacing: .08em; text-transform: uppercase;
+    color: #fff;
+  }
+  .count-badge {
+    background: rgba(0,212,255,.15);
+    border: 1px solid rgba(0,212,255,.3);
+    color: var(--accent);
+    font-family: var(--mono); font-size: .75rem;
+    padding: 2px 8px; border-radius: 10px;
+  }
+
+  /* Request form */
+  .request-form {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg3);
+  }
+  .form-row { margin-bottom: 10px; }
+  .form-row label {
+    display: block;
+    font-family: var(--mono); font-size: .7rem;
+    color: var(--muted); margin-bottom: 5px;
+    text-transform: uppercase; letter-spacing: .1em;
+  }
+  .form-row input, .form-row select {
+    width: 100%;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--mono); font-size: .82rem;
+    padding: 8px 10px;
+    border-radius: 3px;
+    outline: none;
+    transition: border-color .2s;
+  }
+  .form-row input:focus, .form-row select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(0,212,255,.1);
+  }
+  .form-row select option { background: var(--bg2); }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .btn-submit {
+    width: 100%;
+    padding: 10px;
+    background: linear-gradient(135deg, rgba(0,212,255,.15), rgba(0,212,255,.05));
+    border: 1px solid rgba(0,212,255,.4);
+    color: var(--accent);
+    font-family: var(--head); font-weight: 700;
+    font-size: .9rem; letter-spacing: .1em;
+    text-transform: uppercase;
+    border-radius: 3px; cursor: pointer;
+    transition: all .2s;
+    margin-top: 4px;
+  }
+  .btn-submit:hover {
+    background: rgba(0,212,255,.2);
+    box-shadow: 0 0 14px rgba(0,212,255,.2);
+  }
+  .btn-submit:active { transform: scale(.98); }
+
+  /* Requests list */
+  .requests-list {
+    flex: 1; overflow-y: auto;
+    padding: 10px 0;
+  }
+  .requests-list::-webkit-scrollbar { width: 4px; }
+  .requests-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .request-card {
+    margin: 6px 12px;
+    padding: 12px 14px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    border-left: 3px solid var(--accent);
+    animation: slide-in .35s ease;
+    transition: border-color .3s;
+  }
+  .request-card.matched {
+    border-left-color: var(--green);
+    background: rgba(0,255,136,.04);
+  }
+  .request-card:hover { border-color: rgba(0,212,255,.4); }
+  .req-top {
+    display: flex; align-items: flex-start;
+    justify-content: space-between; margin-bottom: 8px;
+  }
+  .req-cargo {
+    font-family: var(--head); font-weight: 700;
+    font-size: .95rem; color: #fff;
+  }
+  .req-badge {
+    font-family: var(--mono); font-size: .62rem;
+    padding: 2px 7px; border-radius: 10px;
+    text-transform: uppercase; letter-spacing: .07em;
+  }
+  .req-badge.pending  { background: rgba(255,215,0,.1);  color: var(--yellow); border: 1px solid rgba(255,215,0,.2); }
+  .req-badge.matched  { background: rgba(0,255,136,.1);  color: var(--green);  border: 1px solid rgba(0,255,136,.2); }
+  .req-badge.assigned { background: rgba(255,107,53,.1); color: var(--accent2);border: 1px solid rgba(255,107,53,.2); }
+  .req-info {
+    font-family: var(--mono); font-size: .72rem;
+    color: var(--muted); line-height: 1.7;
+  }
+  .req-info strong { color: var(--text); }
+  .assign-btn {
+    margin-top: 8px; width: 100%;
+    padding: 6px;
+    background: rgba(0,255,136,.08);
+    border: 1px solid rgba(0,255,136,.25);
+    color: var(--green);
+    font-family: var(--mono); font-size: .73rem;
+    border-radius: 3px; cursor: pointer;
+    transition: all .2s; letter-spacing: .05em;
+  }
+  .assign-btn:hover { background: rgba(0,255,136,.15); }
+
+  /* ─── ALERT TOAST ────────────────────────────────── */
+  #toast-container {
+    position: fixed; bottom: 24px; right: 24px;
+    display: flex; flex-direction: column; gap: 10px;
+    z-index: 1000;
+  }
+  .toast {
+    padding: 12px 18px;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    display: flex; align-items: center; gap: 10px;
+    font-family: var(--mono); font-size: .8rem;
+    color: var(--text);
+    animation: toast-in .35s ease forwards;
+    max-width: 320px;
+    border-left: 3px solid var(--accent);
+  }
+  .toast.success { border-left-color: var(--green); }
+  .toast.warning { border-left-color: var(--yellow); }
+  .toast.error   { border-left-color: var(--red); }
+  @keyframes toast-in {
+    from { opacity:0; transform: translateX(20px); }
+    to   { opacity:1; transform: none; }
+  }
+
+  /* ─── EMPTY STATE ────────────────────────────────── */
+  .empty-state {
+    padding: 32px 20px;
+    text-align: center;
+    color: var(--muted);
+    font-family: var(--mono); font-size: .78rem;
+    line-height: 1.8;
+  }
+  .empty-state .icon { font-size: 2rem; margin-bottom: 10px; opacity: .5; }
+
+  /* ─── NOTIFICATION BANNER ────────────────────────── */
+  .notify-banner {
+    display: none;
+    padding: 10px 20px;
+    background: linear-gradient(90deg, rgba(0,255,136,.12), rgba(0,212,255,.06));
+    border-bottom: 1px solid rgba(0,255,136,.2);
+    font-family: var(--mono); font-size: .82rem;
+    color: var(--green);
+    align-items: center; gap: 10px;
+    animation: slide-in .3s ease;
+  }
+  .notify-banner.show { display: flex; }
+  .notify-banner .pulse { animation: blink .8s ease-in-out infinite; }
+
+  /* ─── RESPONSIVE ─────────────────────────────────── */
+  @media (max-width: 1100px) {
+    .main { grid-template-columns: 280px 1fr; }
+    .map-panel { grid-template-columns: 1fr; }
+    .requests-panel { display: none; }
+    .stats-row { grid-template-columns: repeat(2,1fr); }
+  }
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<header class="topbar">
+  <div class="topbar-logo">
+    <div class="logo-icon"></div>
+    <span class="logo-text">Rail<span>Freight</span> AI</span>
+  </div>
+  <div class="topbar-status">
+    <div class="status-pill"><div class="dot live"></div> LIVE MONITORING</div>
+    <div class="status-pill" id="db-status"><div class="dot" id="db-dot"></div> <span id="db-label">CONNECTING...</span></div>
+    <div class="topbar-time" id="clock">--:--:--</div>
+  </div>
+</header>
+
+<!-- MATCH NOTIFICATION BANNER -->
+<div class="notify-banner" id="match-banner">
+  <span class="pulse">⚡</span>
+  <span id="match-text">Nearby loading request matched — Train assigned!</span>
+  <span style="margin-left:auto;cursor:pointer;color:var(--muted)" onclick="this.parentElement.classList.remove('show')">✕</span>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <!-- Train card -->
+    <div class="sidebar-section">
+      <div class="section-label">Active Train</div>
+      <div class="train-card">
+        <div class="train-id">UNIT ID: <span style="color:var(--accent)">TRN-001 / Arduino Demo</span></div>
+        <div class="train-status-badge idle" id="train-badge">
+          <span>●</span> <span id="badge-text">IDLE</span>
+        </div>
+        <div class="train-meta">
+          <div class="meta-item">
+            <label>LAST LOCATION</label>
+            <span id="meta-location">—</span>
+          </div>
+          <div class="meta-item">
+            <label>LAST EVENT</label>
+            <span id="meta-event">—</span>
+          </div>
+          <div class="meta-item">
+            <label>TIMESTAMP</label>
+            <span id="meta-time">—</span>
+          </div>
+          <div class="meta-item">
+            <label>CARGO TYPE</label>
+            <span id="meta-cargo">—</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Track visualizer -->
+    <div class="track-viz">
+      <div class="section-label">Sensor Track</div>
+      <div class="track-line">
+        <div class="track-rail"></div>
+        <div class="train-marker" id="train-marker" style="left:5%"></div>
+        <div class="track-sensor" id="sensor-load" title="IR1 — Loading Zone"></div>
+        <div class="track-sensor" id="sensor-unload" title="IR2 — Unloading Zone"></div>
+      </div>
+      <div class="sensor-labels">
+        <span>IR1 — LOAD</span><span>IR2 — UNLOAD</span>
+      </div>
+    </div>
+
+    <!-- Events feed -->
+    <div class="events-feed">
+      <div class="feed-header">Event Log</div>
+      <div id="events-list">
+        <div class="empty-state"><div class="icon">📡</div>Waiting for sensor data...<br>Connect Arduino to begin.</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- CONTENT -->
+  <div class="content">
+
+    <!-- Stats -->
+    <div class="stats-row">
+      <div class="stat-block">
+        <div class="stat-label">Total Loads</div>
+        <div class="stat-value" id="stat-loads">0</div>
+        <div class="stat-delta">↑ events today</div>
+      </div>
+      <div class="stat-block">
+        <div class="stat-label">Total Unloads</div>
+        <div class="stat-value" id="stat-unloads">0</div>
+        <div class="stat-delta">↑ events today</div>
+      </div>
+      <div class="stat-block">
+        <div class="stat-label">Open Requests</div>
+        <div class="stat-value" id="stat-requests">0</div>
+        <div class="stat-delta">pending allocation</div>
+      </div>
+      <div class="stat-block">
+        <div class="stat-label">Efficiency</div>
+        <div class="stat-value" id="stat-efficiency">—<span>%</span></div>
+        <div class="stat-delta">empty runs avoided</div>
+      </div>
+    </div>
+
+    <!-- Map + Requests -->
+    <div class="map-panel">
+
+      <!-- Map -->
+      <div class="map-area">
+        <svg class="map-svg" id="map-svg"></svg>
+        <div class="map-grid"></div>
+        <div class="map-title">📍 LOCATION MAP — LIVE PINS</div>
+        <div id="map-pins"></div>
+      </div>
+
+      <!-- Requests panel -->
+      <div class="requests-panel">
+        <div class="panel-header">
+          <h2>Loading Requests</h2>
+          <span class="count-badge" id="req-count">0 open</span>
+        </div>
+
+        <!-- Request form -->
+        <div class="request-form">
+          <div class="section-label" style="margin-bottom:12px">New Request</div>
+          <div class="form-row">
+            <label>Your Name / Company</label>
+            <input type="text" id="req-name" placeholder="e.g. ACME Logistics"/>
+          </div>
+          <div class="form-grid">
+            <div class="form-row">
+              <label>Location</label>
+              <input type="text" id="req-location" placeholder="e.g. Chennai Port"/>
+            </div>
+            <div class="form-row">
+              <label>Cargo Type</label>
+              <select id="req-cargo">
+                <option value="">Select...</option>
+                <option>Coal</option>
+                <option>Cement</option>
+                <option>Steel</option>
+                <option>Grain</option>
+                <option>Containers</option>
+                <option>Automobiles</option>
+                <option>Chemicals</option>
+                <option>Other</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-grid">
+            <div class="form-row">
+              <label>Weight (tonnes)</label>
+              <input type="number" id="req-weight" placeholder="e.g. 500"/>
+            </div>
+            <div class="form-row">
+              <label>Distance (km)</label>
+              <input type="number" id="req-distance" placeholder="e.g. 8"/>
+            </div>
+          </div>
+          <button class="btn-submit" onclick="submitRequest()">⊕ Submit Loading Request</button>
+        </div>
+
+        <!-- List -->
+        <div class="requests-list" id="requests-list">
+          <div class="empty-state"><div class="icon">🚉</div>No requests yet.<br>Submit above to add one.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST CONTAINER -->
+<div id="toast-container"></div>
+
+<!-- ═══════════════════════════════════════════════════
+     SUPABASE + APP LOGIC
+═════════════════════════════════════════════════════ -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script>
+/* ────────────────────────────────────────────────────
+   CONFIGURATION — replace with your Supabase values
+──────────────────────────────────────────────────── */
+const SUPABASE_URL = 'https://citkbdlqqpbdgtjpagpj.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNpdGtiZGxxcXBiZGd0anBhZ3BqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ5MzY2MzcsImV4cCI6MjA5MDUxMjYzN30.DdHSas5ZC1hQqSu7FX2ux_o8-to61GRKRiaOC5cJEOk';
+
+// Matching radius in km — requests within this distance get auto-matched
+const MATCH_RADIUS_KM = 10;
+
+/* ────────────────────────────────────────────────────
+   INIT SUPABASE
+──────────────────────────────────────────────────── */
+const { createClient } = supabase;
+const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+/* ────────────────────────────────────────────────────
+   STATE
+──────────────────────────────────────────────────── */
+let state = {
+  trainStatus: 'idle',
+  loads: 0, unloads: 0, requests: 0, matched: 0,
+  lastEvent: null,
+  events: [],
+  requests: [],
+  activeRoute: JSON.parse(localStorage.getItem('activeRoute') || 'null'),
+  activeOrigin: localStorage.getItem('activeOrigin') || 'Chennai Port'
+};
+
+/* ────────────────────────────────────────────────────
+   CLOCK
+──────────────────────────────────────────────────── */
+setInterval(() => {
+  document.getElementById('clock').textContent =
+    new Date().toLocaleTimeString('en-GB', {hour12:false});
+}, 1000);
+
+/* ────────────────────────────────────────────────────
+   TOAST
+──────────────────────────────────────────────────── */
+function toast(msg, type='info', icon='ℹ') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.innerHTML = `<span>${icon}</span><span>${msg}</span>`;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(() => el.remove(), 5000);
+}
+
+/* ────────────────────────────────────────────────────
+   UPDATE TRAIN UI
+──────────────────────────────────────────────────── */
+function setTrainStatus(status, event) {
+  state.trainStatus = status;
+  const badge = document.getElementById('train-badge');
+  const text  = document.getElementById('badge-text');
+  const marker = document.getElementById('train-marker');
+  const sl = document.getElementById('sensor-load');
+  const su = document.getElementById('sensor-unload');
+
+  // reset sensors
+  sl.className = 'track-sensor';
+  su.className = 'track-sensor';
+
+  if (status === 'loaded') {
+    badge.className = 'train-status-badge loaded';
+    text.textContent = 'LOADED';
+    sl.classList.add('triggered');
+    marker.style.left = '30%';
+  } else if (status === 'unloaded') {
+    badge.className = 'train-status-badge unloaded';
+    text.textContent = 'UNLOADED';
+    su.classList.add('triggered-unload');
+    marker.style.left = '82%';
+  } else {
+    badge.className = 'train-status-badge idle';
+    text.textContent = 'IDLE';
+    marker.style.left = '5%';
+  }
+
+  if (event) {
+    document.getElementById('meta-location').textContent = event.location || '—';
+    document.getElementById('meta-event').textContent    = event.event_type || '—';
+    document.getElementById('meta-time').textContent     = formatTime(event.timestamp);
+    document.getElementById('meta-cargo').textContent    = event.cargo_type || '—';
+  }
+}
+
+/* ────────────────────────────────────────────────────
+   RENDER EVENTS FEED
+──────────────────────────────────────────────────── */
+function renderEvents(events) {
+  const list = document.getElementById('events-list');
+  if (!events.length) {
+    list.innerHTML = '<div class="empty-state"><div class="icon">📡</div>Waiting for sensor data...</div>';
+    return;
+  }
+  list.innerHTML = events.slice(0, 50).map(e => {
+    const isLoad    = e.event_type === 'loaded';
+    const isUnload  = e.event_type === 'unloaded';
+    const iconClass = isLoad ? 'load' : isUnload ? 'unload' : 'request';
+    const icon      = isLoad ? '📦' : isUnload ? '📤' : '📋';
+    const title     = isLoad ? '🟢 Train LOADED' : isUnload ? '🟠 Train UNLOADED' : '🔵 Request';
+    return `
+      <div class="event-item">
+        <div class="event-icon ${iconClass}">${icon}</div>
+        <div class="event-body">
+          <div class="event-title">${title}</div>
+          <div class="event-detail">${e.location || '—'} · ${e.cargo_type || '—'}</div>
+        </div>
+        <div class="event-time">${formatTime(e.timestamp)}</div>
+      </div>`;
+  }).join('');
+}
+
+/* ────────────────────────────────────────────────────
+   RENDER LOADING REQUESTS
+──────────────────────────────────────────────────── */
+function renderRequests(reqs) {
+  const list  = document.getElementById('requests-list');
+  const count = document.getElementById('req-count');
+  const open  = reqs.filter(r => r.status === 'pending').length;
+  count.textContent = `${open} open`;
+  document.getElementById('stat-requests').textContent = open;
+
+  if (!reqs.length) {
+    list.innerHTML = '<div class="empty-state"><div class="icon">🚉</div>No requests yet.</div>';
+    return;
+  }
+  list.innerHTML = reqs.map(r => `
+    <div class="request-card ${r.status === 'matched' ? 'matched' : ''}">
+      <div class="req-top">
+        <div class="req-cargo">${r.cargo_type || 'Unknown Cargo'}</div>
+        <span class="req-badge ${r.status}">${r.status.toUpperCase()}</span>
+      </div>
+      <div class="req-info">
+        <strong>${r.requester_name || 'Anonymous'}</strong><br>
+        📍 ${r.location || '—'} · ${r.weight_tonnes || '?'} T · ${r.distance_km || '?'} km away<br>
+        🕐 ${formatTime(r.created_at)}
+      </div>
+      ${r.status === 'pending' ? `<button class="assign-btn" onclick="assignTrain('${r.id}')">⚡ ASSIGN TRAIN</button>` : ''}
+    </div>`).join('');
+}
+
+/* ────────────────────────────────────────────────────
+   RENDER MAP PINS
+──────────────────────────────────────────────────── */
+const PIN_POSITIONS = {
+  'Chennai Port':  { x:'22%', y:'60%' },
+  'Tambaram':      { x:'40%', y:'70%' },
+  'Perambur Yard': { x:'55%', y:'35%' },
+  'Avadi':         { x:'30%', y:'25%' },
+  'Gudur':         { x:'70%', y:'55%' },
+  'default':       null
+};
+function getPinCoord(location, idx) {
+  if (PIN_POSITIONS[location]) return PIN_POSITIONS[location];
+  const seed = location ? location.charCodeAt(0) : idx;
+  return { x: (20 + (seed * 37 % 60)) + '%', y: (20 + (seed * 53 % 55)) + '%' };
+}
+function getPin(location, idx) {
+  return getPinCoord(location, idx);
+}
+function renderMapPins(events, reqs) {
+  const container = document.getElementById('map-pins');
+  let html = '';
+  // last load pin
+  const lastLoad   = events.find(e => e.event_type === 'loaded');
+  const lastUnload = events.find(e => e.event_type === 'unloaded');
+  if (lastLoad) {
+    const p = getPin(lastLoad.location, 0);
+    html += `<div class="map-pin pin-load" style="left:${p.x};top:${p.y}">
+      <div class="pin-dot"></div><div class="pin-label">📦 ${lastLoad.location}</div></div>`;
+    // radius circle
+    html += `<div class="radius-circle" style="left:${p.x};top:${p.y};width:120px;height:120px;transform:translate(-50%,-50%)"></div>`;
+  }
+  if (lastUnload) {
+    const p = getPin(lastUnload.location, 1);
+    html += `<div class="map-pin pin-unload" style="left:${p.x};top:${p.y}">
+      <div class="pin-dot"></div><div class="pin-label">📤 ${lastUnload.location}</div></div>`;
+  }
+  reqs.filter(r=>r.status==='pending').forEach((r,i) => {
+    const p = getPin(r.location, i+10);
+    html += `<div class="map-pin pin-request" style="left:${p.x};top:${p.y}">
+      <div class="pin-dot"></div><div class="pin-label">🔵 ${r.location}</div></div>`;
+  });
+  container.innerHTML = html;
+}
+
+/* ────────────────────────────────────────────────────
+   STATS
+──────────────────────────────────────────────────── */
+function updateStats(events, reqs) {
+  const loads   = events.filter(e=>e.event_type==='loaded').length;
+  const unloads = events.filter(e=>e.event_type==='unloaded').length;
+  const matched = reqs.filter(r=>r.status==='matched').length;
+  document.getElementById('stat-loads').textContent   = loads;
+  document.getElementById('stat-unloads').textContent = unloads;
+  const eff = unloads > 0 ? Math.round((matched/unloads)*100) : 0;
+  document.getElementById('stat-efficiency').innerHTML = `${eff}<span>%</span>`;
+}
+
+/* ────────────────────────────────────────────────────
+   SUBMIT LOADING REQUEST
+──────────────────────────────────────────────────── */
+async function submitRequest() {
+  const name     = document.getElementById('req-name').value.trim();
+  const location = document.getElementById('req-location').value.trim();
+  const cargo    = document.getElementById('req-cargo').value;
+  const weight   = document.getElementById('req-weight').value;
+  const dist     = document.getElementById('req-distance').value;
+  if (!location || !cargo) { toast('Please fill in location and cargo type.', 'warning', '⚠'); return; }
+
+  const { error } = await db.from('loading_requests').insert([{
+    requester_name: name || 'Anonymous',
+    location, cargo_type: cargo,
+    weight_tonnes: weight || null,
+    distance_km: dist || null,
+    status: 'pending'
+  }]);
+
+  if (error) { toast('Error saving request: ' + error.message, 'error', '✕'); return; }
+
+  toast(`Request submitted: ${cargo} @ ${location}`, 'success', '✓');
+  // clear
+  ['req-name','req-location','req-weight','req-distance'].forEach(id => document.getElementById(id).value='');
+  document.getElementById('req-cargo').value='';
+}
+
+/* ────────────────────────────────────────────────────
+   ASSIGN TRAIN
+──────────────────────────────────────────────────── */
+async function assignTrain(id) {
+  const req = state.requests.find(r => r.id === id);
+  if (req) {
+    state.activeRoute = {
+      id: req.id,
+      dest: req.location,
+      cargo: req.cargo_type,
+      origin: state.activeOrigin || 'Chennai Port'
+    };
+    localStorage.setItem('activeRoute', JSON.stringify(state.activeRoute));
+  }
+
+  const { error } = await db.from('loading_requests').update({ status: 'matched' }).eq('id', id);
+  if (!error) {
+    showMatchBanner('Train TRN-001 manually assigned to request!');
+    toast('Train assigned!', 'success', '⚡');
+    renderLiveRoute();
+  }
+}
+
+/* ────────────────────────────────────────────────────
+   RENDER LIVE ROUTE
+──────────────────────────────────────────────────── */
+function renderLiveRoute() {
+  const svg = document.getElementById('map-svg');
+  if (!svg) return;
+  svg.innerHTML = '';
+  if (!state.activeRoute) return;
+
+  const originPin = getPinCoord(state.activeRoute.origin, 0);
+  const destPin = getPinCoord(state.activeRoute.dest, 10);
+  
+  if (!originPin || !destPin) return;
+
+  // Render dashed line
+  let html = `<line x1="${originPin.x}" y1="${originPin.y}" x2="${destPin.x}" y2="${destPin.y}" class="route-line" />`;
+  
+  svg.innerHTML = html;
+}
+
+/* ────────────────────────────────────────────────────
+   AUTO MATCH — check requests within radius after unload
+──────────────────────────────────────────────────── */
+async function checkNearbyRequests(unloadLocation) {
+  const { data, error } = await db.from('loading_requests')
+    .select('*').eq('status','pending');
+  if (error || !data?.length) return;
+  // In a real system: use GPS coords + haversine. Here: match if distance_km <= MATCH_RADIUS_KM
+  const nearby = data.filter(r => r.distance_km && parseFloat(r.distance_km) <= MATCH_RADIUS_KM);
+  if (nearby.length > 0) {
+    const match = nearby[0];
+    // auto-assign
+    await db.from('loading_requests').update({ status: 'matched' }).eq('id', match.id);
+    showMatchBanner(`Match found! Train assigned to ${match.cargo_type} @ ${match.location} (${match.distance_km} km away)`);
+    toast(`Auto-matched: ${match.cargo_type} at ${match.location}`, 'success', '⚡');
+  }
+}
+
+function showMatchBanner(msg) {
+  document.getElementById('match-text').textContent = msg;
+  document.getElementById('match-banner').classList.add('show');
+}
+
+/* ────────────────────────────────────────────────────
+   LOAD DATA
+──────────────────────────────────────────────────── */
+async function loadData() {
+  const [evRes, reqRes] = await Promise.all([
+    db.from('freight_events').select('*').order('timestamp',{ascending:false}).limit(50),
+    db.from('loading_requests').select('*').order('created_at',{ascending:false}).limit(30)
+  ]);
+  state.events = evRes.data || [];
+  state.requests = reqRes.data || [];
+
+  const events = state.events;
+  const reqs   = state.requests;
+  
+  if (events.length) renderEvents(events);
+  if (reqs.length) renderRequests(reqs);
+  updateStats(events, reqs);
+  renderMapPins(events, reqs);
+
+  // set train status from latest event
+  if (events.length) {
+    const latest = events[0];
+    setTrainStatus(latest.event_type, latest);
+  }
+  
+  renderLiveRoute();
+}
+
+/* ────────────────────────────────────────────────────
+   REALTIME SUBSCRIPTIONS
+──────────────────────────────────────────────────── */
+function subscribeRealtime() {
+  db.channel('freight_events')
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'freight_events' }, async payload => {
+      let ev = payload.new;
+
+      // When the train finishes an unload, we can clear the active route visual
+      if (state.activeRoute && ev.event_type === 'unloaded') {
+        state.activeRoute = null;
+        localStorage.removeItem('activeRoute');
+      }
+
+      toast(
+        ev.event_type === 'loaded'
+          ? `📦 Train LOADED at ${ev.location}`
+          : `📤 Train UNLOADED at ${ev.location}`,
+        ev.event_type === 'loaded' ? 'success' : 'warning',
+        ev.event_type === 'loaded' ? '📦' : '📤'
+      );
+      if (ev.event_type === 'unloaded') checkNearbyRequests(ev.location);
+      loadData();
+    })
+    .subscribe();
+
+  db.channel('loading_requests')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'loading_requests' }, () => {
+      loadData();
+    })
+    .subscribe();
+}
+
+/* ────────────────────────────────────────────────────
+   CONNECTION CHECK
+──────────────────────────────────────────────────── */
+async function checkConnection() {
+  try {
+    const { error } = await db.from('freight_events').select('id').limit(1);
+    const dot   = document.getElementById('db-dot');
+    const label = document.getElementById('db-label');
+    if (error) throw error;
+    dot.className = 'dot live';
+    label.textContent = 'SUPABASE OK';
+  } catch(e) {
+    document.getElementById('db-label').textContent = 'DB ERROR';
+    toast('Cannot reach Supabase. Check your URL/Key.', 'error', '✕');
+  }
+}
+
+/* ────────────────────────────────────────────────────
+   UTILS
+──────────────────────────────────────────────────── */
+function formatTime(ts) {
+  if (!ts) return '—';
+  return new Date(ts).toLocaleTimeString('en-GB',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+
+/* ────────────────────────────────────────────────────
+   BOOT
+──────────────────────────────────────────────────── */
+checkConnection();
+loadData();
+subscribeRealtime();
+// refresh every 30s as fallback
+setInterval(loadData, 30000);
+</script>
+</body>
+</html>
